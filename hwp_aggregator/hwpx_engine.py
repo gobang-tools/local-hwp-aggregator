@@ -7,7 +7,10 @@ import re
 import stat
 import zipfile
 from pathlib import Path
-from xml.etree import ElementTree as ET  # nosemgrep
+try:
+    from defusedxml import ElementTree as ET  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - stdlib fallback with explicit DTD/ENTITY guard
+    from xml.etree import ElementTree as ET  # nosemgrep
 from xml.sax.saxutils import escape  # nosemgrep
 
 from hwp_aggregator.models import (
@@ -81,6 +84,14 @@ class HwpxFormatError(ValueError):
     """Raised when an HWPX package is invalid or fails safety validation."""
 
 
+def _safe_fromstring(data: bytes | str) -> ET.Element:
+    """Parse XML with defusedxml when installed and reject DOCTYPE/ENTITY declarations."""
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    if b"\x00" in raw or _DTD_RE.search(raw):
+        raise HwpxFormatError("허용되지 않는 XML 선언(DOCTYPE/ENTITY)이 포함되어 있습니다.")
+    return ET.fromstring(raw)  # nosemgrep
+
+
 def _tag(node: ET.Element) -> str:
     return node.tag.rsplit("}", 1)[-1]
 
@@ -132,7 +143,7 @@ def _read_safe_zip_entries(raw: bytes) -> tuple[list[zipfile.ZipInfo], dict[str,
                     data.decode("utf-8")
                     if b"\x00" in data or _DTD_RE.search(data):
                         raise HwpxFormatError(f"허용되지 않는 XML 선언 포함: {name}")
-                    root = ET.fromstring(data)  # nosemgrep
+                    root = _safe_fromstring(data)  # nosemgrep
                     _check_xml_tree(root, name)
                 entries[name] = data
             return infos, entries
@@ -215,7 +226,7 @@ def _infer_table_style_preset(cell_presets: list[str | None]) -> str | None:
 
 
 def _parse_header_styles(header_xml: bytes) -> tuple[dict[str, RunStyle], dict[str, tuple[str, int]], dict]:
-    root = ET.fromstring(header_xml)  # nosemgrep
+    root = _safe_fromstring(header_xml)  # nosemgrep
     hangul_fonts: dict[str, str] = {}
     hft_fonts: set[str] = set()
     ttf_fonts: set[str] = set()
@@ -414,7 +425,7 @@ def extract_table_geometries(raw_hwpx: bytes) -> list[dict]:
     )
     out: list[dict] = []
     for sec_name in section_names:
-        sec_root = ET.fromstring(entries[sec_name])  # nosemgrep
+        sec_root = _safe_fromstring(entries[sec_name])  # nosemgrep
         tbl_idx = 0
         for p_node in sec_root:
             if _tag(p_node) != "p":
@@ -656,7 +667,7 @@ def read_hwpx_bytes(raw: bytes, filename: str = "document.hwpx") -> DocumentMode
     table_style_samples: list[dict] = []
     for sec_name in section_names:
         table_counter = 0
-        sec_root = ET.fromstring(entries[sec_name])  # nosemgrep
+        sec_root = _safe_fromstring(entries[sec_name])  # nosemgrep
         if not page_layout_meta:
             page_pr_el = next((el for el in sec_root.iter() if _tag(el) == "pagePr"), None)
             margin_el = next((el for el in page_pr_el.iter() if _tag(el) == "margin"), None) if page_pr_el is not None else None
@@ -1428,7 +1439,7 @@ def _package_owpml_hwpx(
     )
 
     for xml_str in (header_xml, section_xml, content_hpf, version_xml, container_xml, manifest_xml, container_rdf, settings_xml):
-        ET.fromstring(xml_str.encode("utf-8"))  # nosemgrep
+        _safe_fromstring(xml_str.encode("utf-8"))  # nosemgrep
 
     files = [
         ("version.xml", version_xml),
@@ -1583,7 +1594,7 @@ def normalize_hwpx_bytes(
     hp_ns = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
     hc_ns = "{http://www.hancom.co.kr/hwpml/2011/core}"
 
-    hdr_root = ET.fromstring(entries["Contents/header.xml"])  # nosemgrep
+    hdr_root = _safe_fromstring(entries["Contents/header.xml"])  # nosemgrep
 
     # Ensure canonical fonts exist, deduplicate '휴먼명조', and enforce HFT/TTF compat
     font_id_by_name: dict[str, str] = {}
@@ -1746,7 +1757,7 @@ def normalize_hwpx_bytes(
                 '</hp:switch>'
                 '<hh:border borderFillIDRef="2" offsetLeft="0" offsetRight="0" top="0" bottom="0" connect="0" ignoreMargin="0"/></hh:paraPr>'
             )
-            para_props_el.append(ET.fromstring(pp_xml))  # nosemgrep
+            para_props_el.append(_safe_fromstring(pp_xml))  # nosemgrep
             para_props_el.attrib["itemCnt"] = str(sum(1 for x in para_props_el if _tag(x) == "paraPr"))
             return pid_str
 
@@ -1869,7 +1880,7 @@ def normalize_hwpx_bytes(
                     ratio_pct=primary_ratio,
                     spacing_pct=primary_spacing,
                 )
-                lseg_wrapped = ET.fromstring(f'<hp:wrap {NAMESPACES}>{lseg_xml}</hp:wrap>')  # nosemgrep
+                lseg_wrapped = _safe_fromstring(f'<hp:wrap {NAMESPACES}>{lseg_xml}</hp:wrap>')  # nosemgrep
                 for child in lseg_wrapped:
                     p_el.append(child)
 
@@ -1932,7 +1943,7 @@ def normalize_hwpx_bytes(
                 t_el = ET.SubElement(run_el, f"{hp_ns}t")
                 t_el.set("{http://www.gnu.org/XML/1998/namespace}space", "preserve")
                 t_el.text = ""
-                lseg_wrapped = ET.fromstring(f'<hp:wrap {NAMESPACES}>{lseg_xml}</hp:wrap>')  # nosemgrep
+                lseg_wrapped = _safe_fromstring(f'<hp:wrap {NAMESPACES}>{lseg_xml}</hp:wrap>')  # nosemgrep
                 for lc in lseg_wrapped:
                     node.append(lc)
                 return node
@@ -1982,7 +1993,7 @@ def normalize_hwpx_bytes(
         role_by_loc = {k: v.role for k, v in norm_by_loc.items()}
 
         for sec_name in section_names:
-            sec_root = ET.fromstring(entries[sec_name])  # nosemgrep
+            sec_root = _safe_fromstring(entries[sec_name])  # nosemgrep
             if sec_name == section_names[0]:
                 page_pr_el = next((el for el in sec_root.iter() if _tag(el) == "pagePr"), None)
                 margin_el = next((el for el in page_pr_el.iter() if _tag(el) == "margin"), None) if page_pr_el is not None else None
@@ -2072,7 +2083,7 @@ def normalize_hwpx_bytes(
 
         # Clean content.hpf author / Fasoo DRM PII
         if "Contents/content.hpf" in new_entries:
-            hpf_root = ET.fromstring(new_entries["Contents/content.hpf"])  # nosemgrep
+            hpf_root = _safe_fromstring(new_entries["Contents/content.hpf"])  # nosemgrep
             for meta in list(hpf_root.iter()):
                 if _tag(meta) == "meta":
                     name_attr = meta.attrib.get("name", "")
@@ -2335,7 +2346,7 @@ def verify_hwpx_bytes(
         if "Contents/header.xml" not in entries or not section_files:
             errors.append("Contents/header.xml 또는 section*.xml이 없습니다.")
         else:
-            hdr_root = ET.fromstring(entries["Contents/header.xml"])  # nosemgrep
+            hdr_root = _safe_fromstring(entries["Contents/header.xml"])  # nosemgrep
             sec_cnt = hdr_root.attrib.get("secCnt")
             if sec_cnt is not None and int(sec_cnt) != len(section_files):
                 errors.append(f"header.xml secCnt({sec_cnt}) != 실제 섹션 수({len(section_files)})")

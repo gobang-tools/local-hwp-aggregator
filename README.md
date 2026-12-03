@@ -48,8 +48,7 @@ python3 -m hwp_aggregator.server
 
 실행 후 브라우저에서 `http://127.0.0.1:8040`에 접속해 상단 **`데모 부서 3개 불러오기`** 또는 **`기획경영본부 6개 부서 실전 데모`**를 클릭하거나, 기준 양식 파일과 부서 파일을 올려 바로 테스트할 수 있습니다.
 
-- macOS 간편 실행: `./run_local_mac.sh`
-- Windows 간편 실행: `run_windows.bat` 더블클릭 (또는 `python scripts\win_hwp_com_batch.py C:\부서취합폴더 --use-com`)
+- Windows · macOS 간편 실행: `python start.py` (또는 `./run_local_mac.sh`, `python scripts/win_hwp_com_batch.py C:\부서취합폴더 --use-com`)
 
 ## 테스트 실행
 

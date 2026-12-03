@@ -6,7 +6,10 @@ from pathlib import Path
 import random
 import sys
 import zipfile
-from xml.etree import ElementTree as ET  # nosemgrep
+try:
+    from defusedxml import ElementTree as ET  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover
+    from xml.etree import ElementTree as ET  # nosemgrep
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
