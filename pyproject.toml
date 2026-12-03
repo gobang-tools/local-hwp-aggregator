@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-hwp-aggregator"
+version = "1.0.0"
+description = "100% offline Korean HWP/HWPX universal template lock, department report merger & legacy font (휴먼명조 HFT) normalizer — zero AI, zero dependencies, zero upload."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+  {name = "gobang-tools"}
+]
+dependencies = []
+
+[project.scripts]
+local-hwp-aggregator = "hwp_aggregator.server:main"
+
+[tool.setuptools.packages.find]
+include = ["hwp_aggregator*"]

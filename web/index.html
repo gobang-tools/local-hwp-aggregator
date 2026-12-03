@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>로컬 한글 양식 통일·부서 취합기 (HWP / HWPX)</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="badge-local">로컬 전용 · 외부 전송 0건</span>
+      <h1>로컬 한글(HWP/HWPX) 양식 통일 · 부서 취합기</h1>
+    </div>
+    <div class="topbar-right">
+      <span id="hancom-badge" class="badge-hancom">한컴오피스 상태 확인 중...</span>
+      <button type="button" id="btn-load-division-demo" class="btn-outline">기획경영본부 6개 부서 실전 데모</button>
+      <button type="button" id="btn-load-demo" class="btn-outline">데모 부서 3개 불러오기</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Sidebar: Template Rules & Multi-File Upload -->
+    <aside class="sidebar">
+      <section class="card">
+        <div class="card-head">
+          <h2>1. 고정 기준 양식 설정</h2>
+        </div>
+        <label class="field-label" for="preset-select">기준 프리셋 선택</label>
+        <select id="preset-select" class="select-input"></select>
+        <p id="preset-desc" class="hint"></p>
+
+        <div class="template-upload-row">
+          <label class="btn-secondary file-btn">
+            <input type="file" id="template-file-input" accept=".hwp,.hwpx">
+            기준 양식 파일에서 추출 (.hwp/.hwpx)
+          </label>
+        </div>
+
+        <div id="locked-template-summary" class="locked-summary">
+          <div class="locked-summary-title">잠금 양식 규격 (용지·줄간격·표 테마·쪽번호)</div>
+          <div id="locked-summary-badges" class="locked-badges"></div>
+          <div class="ls-override-row">
+            <label>본문 줄간격(%) <input type="number" id="opt-body-ls" min="80" max="300" step="5" value="150"></label>
+            <label>표 줄간격(%) <input type="number" id="opt-table-ls" min="80" max="300" step="5" value="130"></label>
+          </div>
+        </div>
+
+        <details class="rules-details" open>
+          <summary>계층별 고정 서식값 (수정 가능)</summary>
+          <div id="rules-grid" class="rules-grid"></div>
+          <label class="field-label" for="opt-font-compat">휴먼명조 호환 모드 (구버전 HFT 제어)</label>
+          <select id="opt-font-compat" class="select-input">
+            <option value="legacy_mixed_hft" selected>공공·기관 표준 구버전 조합 (휴먼명조 + HCI Poppy/한양신명조 HFT · 권장)</option>
+            <option value="legacy_hft">단일 휴먼명조 구버전 HFT (7언어 일원화 + TTF 자동대체)</option>
+            <option value="modern_ttf">신버전 휴먼명조 단일 (TTF)</option>
+          </select>
+          <label class="checkbox-row">
+            <input type="checkbox" id="opt-fixed-space" checked>
+            글머리 뒤 고정폭 빈칸(U+2007) 사용 (양쪽정렬 내어쓰기 맞춤)
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="opt-normalize-spacers">
+            계층별 간격 빈줄(15/10/8/6/3pt) 자동 통일
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="opt-auto-fit-2lines">
+            2줄 경계(93%+) · 3줄 미세넘침(1~4자) 자간 자동 맞춤 (-1~-5)
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="opt-convert-eumseumche" checked>
+            서술형·경어체 문체 음슴체(∼함/∼임/∼됨/∼음) 자동 변환
+          </label>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>2. 부서별 파일 올리기 (.hwp / .hwpx)</h2>
+          <span id="file-count-badge" class="count-pill">0개</span>
+        </div>
+
+        <div class="org-preset-box">
+          <label class="field-label" for="org-preset-select">소관 임원(본부) 직제 프리셋</label>
+          <div class="org-preset-row">
+            <select id="org-preset-select" class="select-input"></select>
+            <button type="button" id="btn-sort-org" class="btn-secondary" disabled>직제 순 자동 정렬</button>
+          </div>
+          <div id="org-missing-banner" class="org-missing-banner" hidden></div>
+        </div>
+
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="부서 한글 파일 여러 개 선택 또는 드래그">
+          <input type="file" id="dept-files-input" accept=".hwp,.hwpx" multiple hidden>
+          <div class="drop-title">여기에 부서 파일들(또는 단일 취합본)을 드래그/클릭</div>
+          <div class="drop-sub">구형 .hwp · 신형 .hwpx 다건 합본 및 단일 합본 재통일 모두 지원 (원본 불변)</div>
+        </div>
+
+        <ul id="dept-list" class="dept-list" aria-live="polite"></ul>
+
+        <div class="action-bar">
+          <button type="button" id="btn-analyze" class="btn-primary" disabled>양식 검수 · 일괄 통일 실행</button>
+          <button type="button" id="btn-clear-files" class="btn-ghost" disabled>목록 비우기</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Workspace: 3 Tabs -->
+    <section class="workspace">
+      <div class="tabs-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="preview" role="tab" aria-selected="true">1. 문서 조판 비교 (한글 미리보기)</button>
+        <button type="button" class="tab-btn" data-tab="audit" role="tab" aria-selected="false">2. 서식·띄어쓰기 검수 내역 <span id="audit-badge" class="tab-pill">0</span></button>
+        <button type="button" class="tab-btn" data-tab="merge" role="tab" aria-selected="false">3. 전체 취합 · 한글에 바로 띄우기</button>
+      </div>
+
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
+
+      <!-- Tab 1: Document Preview & Hancom Launch -->
+      <div id="tab-preview" class="tab-panel active" role="tabpanel">
+        <div class="panel-toolbar">
+          <div class="toolbar-left">
+            <label for="active-dept-select" class="inline-label">미리보기 부서:</label>
+            <select id="active-dept-select" class="select-input compact"></select>
+            <span id="active-dept-stats" class="stats-inline"></span>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" id="btn-export-single" class="btn-secondary" disabled>이 부서 통일본(.hwpx) 받기</button>
+            <button type="button" id="btn-open-single-hwp" class="btn-hancom" disabled>한글에 이 부서 띄우기</button>
+          </div>
+        </div>
+
+        <div id="a4-preview" class="a4-preview">
+          <div class="empty-state">
+            왼쪽에서 부서 파일을 올리거나 상단 <strong>데모 부서 3개 불러오기</strong>를 눌러보세요.<br>
+            폰트·크기·장평·글머리·들여쓰기가 기준 양식으로 자동 통일된 결과를 확인하고 바로 한글(HWP)에 띄울 수 있습니다.
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Audit & Spacing Suggestions -->
+      <div id="tab-audit" class="tab-panel" role="tabpanel" hidden>
+        <div class="panel-toolbar">
+          <div class="toolbar-left">
+            <select id="audit-filter-kind" class="select-input compact">
+              <option value="all">전체 내역</option>
+              <option value="fixed">자동 교정됨 (폰트·기호·공백)</option>
+              <option value="warn">확인 필요 (띄어쓰기·예시·정원표·보안)</option>
+            </select>
+            <select id="audit-filter-dept" class="select-input compact">
+              <option value="all">전체 부서</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" id="btn-apply-suggestions" class="btn-primary" disabled>체크한 띄어쓰기 제안 반영</button>
+          </div>
+        </div>
+
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>선택</th>
+                <th>부서</th>
+                <th>구분</th>
+                <th>위치</th>
+                <th>교정 전</th>
+                <th>교정 후 / 제안</th>
+                <th>상세 사유</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody">
+              <tr><td colspan="7" class="empty-cell">검수 실행 후 자동 교정 및 경고 내역이 여기에 표시됩니다.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Merge & Export -->
+      <div id="tab-merge" class="tab-panel" role="tabpanel" hidden>
+        <div class="merge-grid">
+          <div class="card">
+            <h3>합본 표지 · 목차 설정</h3>
+            <label class="field-label" for="merge-title">합본 제목</label>
+            <input type="text" id="merge-title" class="text-input" value="2027년도 본사부서 업무보고">
+
+            <label class="field-label" for="merge-date">보고 연월</label>
+            <input type="text" id="merge-date" class="text-input" value="2026. 12.">
+
+            <label class="field-label" for="merge-division">소관 구분</label>
+            <input type="text" id="merge-division" class="text-input" value="본사 소관부서 취합본">
+
+            <div class="toc-preview-box">
+              <div class="toc-title">자동 생성 목차 순서 (왼쪽 목록 ↑↓ 버튼으로 직제 순 조정)</div>
+              <ol id="toc-preview-list" class="toc-list"></ol>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>일괄 생성 · 한글 띄우기</h3>
+            <p class="hint">
+              표지 + 자동 목차 + 로마숫자(Ⅰ·Ⅱ·Ⅲ) 장 구분이 포함된 <strong>1권 합본 .hwpx</strong>와 부서별 통일본·엑셀 검수 리포트를 내려받거나 한글 앱에서 바로 엽니다.
+            </p>
+            <div class="export-buttons">
+              <button type="button" id="btn-open-merged-hwp" class="btn-hancom large" disabled>전체 합본 한글(HWP)에 바로 띄우기</button>
+              <button type="button" id="btn-export-merged" class="btn-primary large" disabled>1권 합본 파일 받기 (.hwpx)</button>
+              <button type="button" id="btn-export-zip" class="btn-secondary large" disabled>전체 패키지 받기 (.zip: 부서별+합본+엑셀)</button>
+              <button type="button" id="btn-export-xlsx" class="btn-outline large" disabled>부서별 서식 검수 리포트 받기 (.xlsx)</button>
+            </div>
+            <div id="hancom-result-box" class="result-box" hidden></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
